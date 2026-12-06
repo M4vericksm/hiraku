@@ -115,8 +115,13 @@ async def _capture_response(response: httpx.Response) -> None:
 
 def classify(report: Report, exc: BaseException) -> str:
     for cap in report.captures:
+        # 401/403/429 e sempre bloqueio: mesmo sem pagina de desafio conhecida,
+        # o "conserto" seria mudar headers/UA/cookie para passar, o que o
+        # projeto nao faz. 503 so conta com marcador (pode ser so instabilidade).
+        if cap.status in (401, 403, 429):
+            return "blocked"
         text = cap.body.lower()
-        if cap.status in (403, 429, 503) and any(m in text for m in ANTIBOT_MARKERS):
+        if cap.status == 503 and any(m in text for m in ANTIBOT_MARKERS):
             return "blocked"
     if isinstance(exc, httpx.ConnectError | httpx.ConnectTimeout):
         return "down"
@@ -203,6 +208,11 @@ async def run(only: list[str] | None = None) -> list[Report]:
         adapters = default_registry().all()
         if only:
             adapters = [a for a in adapters if a.info.id in only]
+            missing = set(only) - {a.info.id for a in adapters}
+            if missing:
+                # Sem isso, um id trocado no registry fazia a validacao passar
+                # sem testar nada (all([]) e True).
+                raise SystemExit(f"fontes inexistentes: {sorted(missing)}")
         reports = await asyncio.gather(*(check(a) for a in adapters))
     finally:
         client.event_hooks["response"].remove(_capture_response)
