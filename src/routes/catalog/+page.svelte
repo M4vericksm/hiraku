@@ -4,7 +4,10 @@
 	import { AlertTriangle } from 'lucide-svelte';
 	import type { Manga } from '$lib/stores/manga.svelte';
 	import { ApiError, BackendApiService, isAborted } from '$lib/services/api';
-	import { onDestroy } from 'svelte';
+	import { onDestroy, onMount } from 'svelte';
+	import { goto } from '$app/navigation';
+	import { resolve } from '$app/paths';
+	import { page } from '$app/state';
 
 	// Obras Principais Canônicas para Exibição Inicial no Catálogo com IDs reais e representativas das principais fontes
 	// Destaques exibidos antes de qualquer busca. Todos apontam para fontes cujas
@@ -239,10 +242,58 @@
 		}
 	];
 
-	let searchQuery = $state('');
+	/**
+	 * A busca vive na URL (`/catalog?q=naruto`). Antes ela era so estado local:
+	 * abrir uma obra desmontava a tela e, ao voltar, o catalogo reabria vazio,
+	 * obrigando a pesquisar de novo. Com o `q` na URL o historico do navegador
+	 * (e o botao voltar do Android) devolve a mesma busca.
+	 */
+	const initialQuery = page.url.searchParams.get('q')?.trim() ?? '';
+	const CACHE_KEY = 'hiraku:catalog-search';
+
+	/** Ultimo resultado por consulta, para o voltar mostrar a lista na hora. */
+	function readCache(query: string): Manga[] | null {
+		try {
+			const raw = sessionStorage.getItem(CACHE_KEY);
+			if (!raw) return null;
+			const cached = JSON.parse(raw) as { query: string; results: Manga[] };
+			return cached.query === query ? cached.results : null;
+		} catch {
+			return null;
+		}
+	}
+
+	function writeCache(query: string, items: Manga[]) {
+		try {
+			sessionStorage.setItem(CACHE_KEY, JSON.stringify({ query, results: items }));
+		} catch {
+			// Cota cheia ou modo privado: so perde o atalho, a busca continua.
+		}
+	}
+
+	const cachedInitial = initialQuery ? readCache(initialQuery) : null;
+
+	let searchQuery = $state(initialQuery);
 	let isSearching = $state(false);
 	let searchError = $state<string | null>(null);
-	let results = $state<Manga[]>(featuredMangas);
+	let results = $state<Manga[]>(cachedInitial ?? featuredMangas);
+
+	onMount(() => {
+		if (initialQuery && !cachedInitial) void handleSearch();
+	});
+
+	/** Grava a consulta na URL sem empilhar uma entrada nova no historico. */
+	function syncUrl(query: string) {
+		const search = query ? `?q=${encodeURIComponent(query)}` : '';
+		if (search === page.url.search) return;
+		// A base ja vem do resolve(); a regra so nao reconhece o `?q=` concatenado.
+		// eslint-disable-next-line svelte/no-navigation-without-resolve
+		void goto(`${resolve('/catalog')}${search}`, {
+			replaceState: true,
+			keepFocus: true,
+			noScroll: true
+		});
+	}
 
 	/**
 	 * Cancela a busca anterior quando uma nova comeca. Sem isso, duas buscas em
@@ -258,6 +309,7 @@
 		const query = searchQuery.trim();
 
 		inFlight?.abort();
+		syncUrl(query);
 
 		if (!query) {
 			inFlight = null;
@@ -287,6 +339,7 @@
 				addedAt: new Date().toISOString(),
 				genres: item.genres || []
 			}));
+			writeCache(query, results);
 		} catch (err) {
 			// Cancelamento e decisao nossa, nao falha: a busca seguinte manda.
 			if (isAborted(err)) return;

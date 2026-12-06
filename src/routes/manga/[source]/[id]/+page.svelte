@@ -2,6 +2,7 @@
 	import { page } from '$app/state';
 	import { onDestroy, onMount, untrack } from 'svelte';
 	import { resolve } from '$app/paths';
+	import { afterNavigate } from '$app/navigation';
 	import { mangaStore, type Manga } from '$lib/stores/manga.svelte';
 	import { recallPreview } from '$lib/stores/preview';
 	import { cn } from '$lib/utils';
@@ -473,6 +474,22 @@
 					: 'Erro ao baixar o capítulo. Tente novamente.';
 		}
 	}
+
+	/**
+	 * "Voltar ao Catalogo" volta pelo historico quando a obra foi aberta de
+	 * dentro do app: assim o catalogo reaparece com a busca (`?q=`) e a rolagem
+	 * de antes. Aberta por link direto, o link segue para o catalogo limpo.
+	 */
+	let cameFromCatalog = $state(false);
+	afterNavigate(({ from }) => {
+		cameFromCatalog = from?.url.pathname.endsWith('/catalog') ?? false;
+	});
+
+	function backToCatalog(e: MouseEvent) {
+		if (!cameFromCatalog) return;
+		e.preventDefault();
+		history.back();
+	}
 </script>
 
 <svelte:head>
@@ -484,6 +501,7 @@
 	<div class="mb-6 flex items-center justify-between">
 		<a
 			href={resolve('/catalog')}
+			onclick={backToCatalog}
 			class="inline-flex items-center gap-2 text-[0.625rem] font-black tracking-[0.2em] text-[var(--text-muted)] uppercase transition-colors hover:text-[var(--accent)]"
 		>
 			<ArrowLeft class="h-3.5 w-3.5" />
