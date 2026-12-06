@@ -16,6 +16,9 @@ services:
       HIRAKU_CORS_ORIGINS: 'https://m4vericksm.github.io,https://localhost,http://localhost,capacitor://localhost,ionic://localhost'
       HIRAKU_DATABASE_URL: 'sqlite:////app/data/hiraku.db'
       HIRAKU_DOCS: '0'
+      # Relatorio da rotina de saude (ops/run.sh): fontes que falharam saem da
+      # busca agregada ate a proxima rodada passar.
+      HIRAKU_HEALTH_FILE: '/app/data/health.json'
     volumes:
       - hiraku-data:/app/data
     networks: [hiraku]

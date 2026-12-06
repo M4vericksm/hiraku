@@ -7,6 +7,7 @@ from typing import TypeVar
 from app.core.config import settings
 from app.domain.schemas import Chapter, ChapterPages, MangaSearchResult, SourceInfo
 from app.services.images import needs_proxy, proxy_url
+from app.services.source_health import SourceHealth, source_health
 from app.sources.registry import SourceRegistry, default_registry
 
 T = TypeVar("T")
@@ -65,9 +66,15 @@ def _proxied(url: str | None) -> str | None:
 
 
 class CatalogService:
-    def __init__(self, registry: SourceRegistry, cache: MemoryTtlCache) -> None:
+    def __init__(
+        self,
+        registry: SourceRegistry,
+        cache: MemoryTtlCache,
+        health: SourceHealth | None = None,
+    ) -> None:
         self.registry = registry
         self.cache = cache
+        self.health = health
 
     def sources(self) -> list[SourceInfo]:
         return [adapter.info for adapter in self.registry.all()]
@@ -75,7 +82,17 @@ class CatalogService:
     async def search(
         self, query: str, source_id: str | None = None, limit: int = 10
     ) -> list[MangaSearchResult]:
-        adapters = [self.registry.get(source_id)] if source_id else self.registry.all()
+        if source_id:
+            adapters = [self.registry.get(source_id)]
+        else:
+            # Fonte que falhou na ultima rodada da rotina de saude fica fora da
+            # busca agregada: so atrasaria a resposta para devolver vazio.
+            failing = self.health.failing() if self.health else frozenset()
+            adapters = [a for a in self.registry.all() if a.info.id not in failing]
+            if not adapters:
+                # Relatorio dizendo que tudo caiu e mais provavel ser problema
+                # da propria rotina (rede da VM) do que de todas as fontes.
+                adapters = self.registry.all()
 
         # Em multi-fonte cada adapter precisa trazer mais que `limit`: o
         # interleave descarta a cauda de cada pool, e pedir exatamente `limit`
@@ -195,6 +212,7 @@ class CatalogService:
 _service = CatalogService(
     registry=default_registry(),
     cache=MemoryTtlCache(ttl_seconds=settings.cache_ttl_seconds),
+    health=source_health,
 )
 
 

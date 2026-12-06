@@ -1,0 +1,13 @@
+# Imagem para validar correcoes propostas pelo reparo: mesma base da API, com
+# as dependencias de teste. O codigo entra por volume somente leitura.
+FROM python:3.13-slim
+
+ENV PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1
+
+COPY requirements.txt requirements-dev.txt /tmp/
+RUN pip install --no-cache-dir -r /tmp/requirements-dev.txt \
+ && useradd --create-home --uid 1000 checker
+
+USER checker
+WORKDIR /app

@@ -1,0 +1,15 @@
+[Unit]
+Description=Hiraku: saude e reparo das fontes
+Wants=network-online.target
+After=network-online.target docker.service
+
+[Service]
+Type=oneshot
+# Troque pelo usuario da VM que tem o checkout em ~/hiraku e acesso ao docker.
+User=SEU_USUARIO
+WorkingDirectory=/home/SEU_USUARIO/hiraku
+# ANTHROPIC_API_KEY, GH_TOKEN e opcoes (HIRAKU_REPAIR, HIRAKU_REPAIR_ARGS).
+EnvironmentFile=/home/SEU_USUARIO/hiraku/backend/ops/.env
+ExecStart=/home/SEU_USUARIO/hiraku/backend/ops/run.sh
+TimeoutStartSec=30min
+Nice=10
