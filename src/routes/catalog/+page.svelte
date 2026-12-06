@@ -4,7 +4,8 @@
 	import { AlertTriangle } from 'lucide-svelte';
 	import type { Manga } from '$lib/stores/manga.svelte';
 	import { ApiError, BackendApiService, isAborted } from '$lib/services/api';
-	import { onDestroy, onMount } from 'svelte';
+	import { onDestroy, onMount, untrack } from 'svelte';
+	import { markReplaceNavigation } from '$lib/services/backButton';
 	import { goto } from '$app/navigation';
 	import { resolve } from '$app/paths';
 	import { page } from '$app/state';
@@ -282,10 +283,35 @@
 		if (initialQuery && !cachedInitial) void handleSearch();
 	});
 
+	/**
+	 * Ultima consulta que esta tela gravou na URL. Se a URL mudar por fora
+	 * (tocar "Catalogo" no menu estando em `?q=naruto`), a tela acompanha em vez
+	 * de continuar mostrando a busca antiga.
+	 */
+	let lastSynced = initialQuery;
+	$effect(() => {
+		const q = page.url.searchParams.get('q')?.trim() ?? '';
+		if (q === lastSynced) return;
+		lastSynced = q;
+		untrack(() => {
+			searchQuery = q;
+			const cached = q ? readCache(q) : null;
+			if (cached) {
+				inFlight?.abort();
+				searchError = null;
+				results = cached;
+			} else {
+				void handleSearch();
+			}
+		});
+	});
+
 	/** Grava a consulta na URL sem empilhar uma entrada nova no historico. */
 	function syncUrl(query: string) {
 		const search = query ? `?q=${encodeURIComponent(query)}` : '';
+		lastSynced = query;
 		if (search === page.url.search) return;
+		markReplaceNavigation();
 		// A base ja vem do resolve(); a regra so nao reconhece o `?q=` concatenado.
 		// eslint-disable-next-line svelte/no-navigation-without-resolve
 		void goto(`${resolve('/catalog')}${search}`, {

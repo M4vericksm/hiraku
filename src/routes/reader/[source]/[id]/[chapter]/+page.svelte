@@ -30,7 +30,7 @@
 	} from 'lucide-svelte';
 	import { onMount, onDestroy, untrack } from 'svelte';
 	import { SvelteSet } from 'svelte/reactivity';
-	import { cn } from '$lib/utils';
+	import { cn, sortChaptersAsc } from '$lib/utils';
 
 	const source = $derived(page.params.source ?? '');
 	const id = $derived(page.params.id ?? '');
@@ -55,6 +55,10 @@
 	let autoScrollIntervalId: ReturnType<typeof setInterval> | null = null;
 
 	let chapters = $state<Chapter[]>([]);
+	// Rede, cache e downloads falharam: sem isso a lista ficava em
+	// "Carregando..." para sempre. O contador refaz a carga no "Tentar de novo".
+	let chaptersFailed = $state(false);
+	let chaptersAttempt = $state(0);
 	const chapterIndex = $derived(chapters.findIndex((c) => c.source_id === chapterId));
 	const prevChapter = $derived(chapterIndex > 0 ? chapters[chapterIndex - 1] : null);
 	const nextChapter = $derived(
@@ -265,9 +269,11 @@
 	$effect(() => {
 		const currentSource = source;
 		const mangaId = id;
+		void chaptersAttempt;
 		if (!currentSource || !mangaId) return;
 
 		let active = true;
+		chaptersFailed = false;
 		BackendApiService.getChapters(currentSource, mangaId)
 			.then(async (res) => {
 				if (!active) return;
@@ -303,7 +309,9 @@
 						volume: undefined
 					}));
 				if (relevant.length > 0) {
-					chapters = relevant;
+					chapters = sortChaptersAsc(relevant);
+				} else {
+					chaptersFailed = true;
 				}
 			});
 
@@ -1227,6 +1235,17 @@
 								</span>
 							</button>
 						{/each}
+					</div>
+				{:else if chapters.length === 0 && chaptersFailed}
+					<div class="flex flex-col items-center gap-3 py-8 text-center text-xs">
+						<p class="text-[var(--text-muted)]">Não foi possível carregar a lista de capítulos.</p>
+						<button
+							type="button"
+							class="rounded-md border border-[var(--border)] px-3 py-1.5 font-medium"
+							onclick={() => chaptersAttempt++}
+						>
+							Tentar de novo
+						</button>
 					</div>
 				{:else if chapters.length === 0}
 					<p class="py-8 text-center text-xs text-[var(--text-muted)]">
