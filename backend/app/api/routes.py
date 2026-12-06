@@ -1,3 +1,4 @@
+import asyncio
 import logging
 import re
 
@@ -5,7 +6,7 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Query
 from fastapi.responses import Response
 
-from app.core.http import IMAGE_TIMEOUT, get_client
+from app.core.http import get_image_client
 from app.domain.schemas import Chapter, ChapterPages, GenreInfo, MangaSearchResult, SourceInfo
 from app.services.catalog import CatalogService, get_catalog_service
 from app.services.images import ImageProxyError, fetch_image
@@ -134,6 +135,12 @@ async def chapter_pages(
         raise _source_unavailable(exc) from exc
 
 
+# Cada imagem pode ocupar ate MAX_IMAGE_BYTES em memoria; sem teto de
+# concorrencia, uma rajada de downloads offline estoura o mem_limit do container.
+MAX_PARALLEL_IMAGES = 12
+_image_slots = asyncio.Semaphore(MAX_PARALLEL_IMAGES)
+
+
 @router.get("/image")
 async def image(url: str = Query(..., min_length=8)) -> Response:
     """Serve imagens das fontes que nao enviam CORS.
@@ -142,7 +149,8 @@ async def image(url: str = Query(..., min_length=8)) -> Response:
     imagens sem CORS, mesmo quando elas carregam normalmente numa tag <img>.
     """
     try:
-        content, content_type = await fetch_image(url, get_client(), timeout=IMAGE_TIMEOUT)
+        async with _image_slots:
+            content, content_type = await fetch_image(url, get_image_client())
     except ImageProxyError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except httpx.HTTPError as exc:

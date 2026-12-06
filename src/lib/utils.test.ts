@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { cn, formatBytes } from './utils';
+import { cn, formatBytes, sortChaptersAsc } from './utils';
 
 describe('cn', () => {
 	it('returns a single class unchanged', () => {
@@ -45,5 +45,17 @@ describe('formatBytes', () => {
 		expect(formatBytes(0)).toBe('0 B');
 		expect(formatBytes(-10)).toBe('0 B');
 		expect(formatBytes(NaN)).toBe('0 B');
+	});
+});
+
+describe('sortChaptersAsc', () => {
+	it('ordena pelo numero, nao pelo texto', () => {
+		const list = [{ chapter: '10' }, { chapter: '2' }, { chapter: '1.5' }, { chapter: '1' }];
+		expect(sortChaptersAsc(list).map((c) => c.chapter)).toEqual(['1', '1.5', '2', '10']);
+	});
+
+	it('manda capitulo sem numero para o fim, na ordem original', () => {
+		const list = [{ chapter: 'extra' }, { chapter: '3' }, {}, { chapter: '1' }];
+		expect(sortChaptersAsc(list).map((c) => c.chapter)).toEqual(['1', '3', 'extra', undefined]);
 	});
 });

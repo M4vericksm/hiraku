@@ -73,8 +73,7 @@ class MangaLivreBlogSource:
             },
             headers=BROWSER_HEADERS,
         )
-        if response.status_code != 200:
-            return []
+        response.raise_for_status()
 
         results: list[MangaSearchResult] = []
         for item in _as_list(response.json()):

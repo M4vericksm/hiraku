@@ -5,7 +5,7 @@ Roda na VM, a cada 6 horas, em três etapas:
 1. **Saúde** (`python -m app.ops.health`, dentro da imagem da API). Para cada
    fonte, faz busca → obra → capítulos → páginas → primeira imagem, mede o
    tempo e classifica a falha:
-   - `blocked`: anti-bot (403/429/503 com página de desafio);
+   - `blocked`: 401, 403 ou 429, ou 503 com página de desafio anti-bot;
    - `down`: DNS ou conexão falhando, 5xx;
    - `broken`: o site responde, mas o adapter não entende mais a resposta.
 2. **Fallback na API**: o relatório fica em `/app/data/health.json`
@@ -58,6 +58,25 @@ sudo cp ops/systemd/hiraku-health.* /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable --now hiraku-health.timer
 ```
+
+### Isolar a validação (recomendado)
+
+A correção proposta é código executado na sua VM. Os testes rodam com
+`--network none`; só a checagem da fonte sai para a internet, pela rede
+`hiraku-check-net` (172.31.250.0/24, criada pelo `run.sh`). Impeça essa rede de
+alcançar o host, a rede interna e o serviço de metadados:
+
+```bash
+for net in 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16 127.0.0.0/8; do
+  sudo iptables -I DOCKER-USER -s 172.31.250.0/24 -d "$net" -j DROP
+done
+sudo iptables -I DOCKER-USER -s 172.31.250.0/24 -d 172.31.250.0/24 -j ACCEPT
+# Serviços do próprio host (API, Amparo, SSH) passam pela chain INPUT:
+sudo iptables -I INPUT -s 172.31.250.0/24 -j DROP
+sudo apt install -y iptables-persistent && sudo netfilter-persistent save
+```
+
+O DNS do Docker continua funcionando (é resolvido pelo próprio daemon).
 
 Para acompanhar:
 

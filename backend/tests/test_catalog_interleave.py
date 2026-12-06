@@ -122,3 +122,110 @@ def test_cache_drops_expired_and_stays_bounded(monkeypatch) -> None:
     asyncio.run(fill())
     assert len(cache._items) <= 10
     assert "k24" in cache._items  # o mais novo sempre fica
+
+
+def test_fonte_lenta_grava_no_cache_mesmo_apos_o_timeout(monkeypatch) -> None:
+    """O wait_for cancela so a espera: a busca termina em segundo plano e o
+    pedido seguinte responde do cache."""
+    import asyncio
+
+    import app.services.catalog as catalog_module
+    from app.domain.schemas import SourceInfo
+    from app.services.catalog import MemoryTtlCache
+    from app.sources.registry import SourceRegistry
+
+    calls = 0
+
+    class Lenta:
+        info = SourceInfo(id="lenta", name="lenta")
+
+        async def search(self, query: str, limit: int = 10):
+            nonlocal calls
+            calls += 1
+            await asyncio.sleep(0.3)
+            return [_result("lenta", "1", 0.9)]
+
+    registry = SourceRegistry()
+    registry.register(Lenta())
+    monkeypatch.setattr(catalog_module, "SEARCH_SOURCE_TIMEOUT_SECONDS", 0.05)
+    service = CatalogService(registry, MemoryTtlCache(ttl_seconds=60))
+
+    async def scenario():
+        primeira = await service.search("x", limit=10)
+        await asyncio.sleep(0.4)
+        segunda = await service.search("x", limit=10)
+        return primeira, segunda
+
+    primeira, segunda = asyncio.run(scenario())
+    assert primeira == []
+    assert [r.source for r in segunda] == ["lenta"]
+    assert calls == 1
+
+
+def test_buscas_iguais_em_paralelo_disparam_um_pedido_so() -> None:
+    import asyncio
+
+    from app.services.catalog import MemoryTtlCache
+
+    cache = MemoryTtlCache(ttl_seconds=60)
+    calls = 0
+
+    async def factory():
+        nonlocal calls
+        calls += 1
+        await asyncio.sleep(0.05)
+        return 42
+
+    async def scenario():
+        return await asyncio.gather(*(cache.get_or_set("k", factory) for _ in range(5)))
+
+    assert asyncio.run(scenario()) == [42] * 5
+    assert calls == 1
+
+
+def test_erro_nao_fica_no_cache() -> None:
+    import asyncio
+
+    import pytest
+
+    from app.services.catalog import MemoryTtlCache
+
+    cache = MemoryTtlCache(ttl_seconds=60)
+
+    async def falha():
+        raise RuntimeError("fora do ar")
+
+    async def ok():
+        return "voltou"
+
+    with pytest.raises(RuntimeError):
+        asyncio.run(cache.get_or_set("k", falha))
+    assert asyncio.run(cache.get_or_set("k", ok)) == "voltou"
+
+
+def test_busca_de_fonte_unica_propaga_o_erro() -> None:
+    import asyncio
+
+    import httpx
+    import pytest
+
+    from app.domain.schemas import SourceInfo
+    from app.services.catalog import MemoryTtlCache
+    from app.sources.registry import SourceRegistry
+
+    class Bloqueada:
+        info = SourceInfo(id="bloqueada", name="bloqueada")
+
+        async def search(self, query: str, limit: int = 10):
+            request = httpx.Request("GET", "https://exemplo.test/")
+            raise httpx.HTTPStatusError(
+                "403", request=request, response=httpx.Response(403, request=request)
+            )
+
+    registry = SourceRegistry()
+    registry.register(Bloqueada())
+    service = CatalogService(registry, MemoryTtlCache(ttl_seconds=60))
+
+    with pytest.raises(httpx.HTTPStatusError):
+        asyncio.run(service.search("x", source_id="bloqueada"))
+    assert asyncio.run(service.search("x")) == []

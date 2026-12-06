@@ -166,8 +166,11 @@ class MadaraSource:
             params={"s": query, "post_type": "wp-manga"},
             headers=BROWSER_HEADERS,
         )
-        if response.status_code != 200:
-            return []
+        if page > 1 and response.status_code == 404:
+            return []  # passou da ultima pagina da busca
+        # 403/5xx sobem como erro: "fonte indisponivel" nao pode virar
+        # "nenhum resultado" (nem ficar 5 min no cache como lista vazia).
+        response.raise_for_status()
 
         found: list[tuple[str, str, str]] = []
         seen: set[str] = set()

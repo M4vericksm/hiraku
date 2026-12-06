@@ -27,5 +27,8 @@ fi
 
 echo "== reparo"
 docker build -q -f "$BACKEND/ops/Dockerfile.check" -t hiraku-check "$BACKEND" >/dev/null
+# Rede propria da validacao (bridge com sub-rede fixa, para as regras do
+# DOCKER-USER descritas no README poderem bloquear o host e a rede interna).
+docker network inspect hiraku-check-net >/dev/null 2>&1   || docker network create --subnet 172.31.250.0/24 hiraku-check-net >/dev/null
 "$BACKEND/ops/.venv/bin/python" "$BACKEND/ops/repair.py" \
   --health "$OUT/health.json" --repo "$REPO" ${HIRAKU_REPAIR_ARGS:-}

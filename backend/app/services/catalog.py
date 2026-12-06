@@ -27,6 +27,7 @@ class MemoryTtlCache:
     def __init__(self, ttl_seconds: int) -> None:
         self.ttl_seconds = ttl_seconds
         self._items: dict[str, tuple[float, object]] = {}
+        self._pending: dict[str, asyncio.Future] = {}
 
     async def get_or_set(self, key: str, factory: Callable[[], Awaitable[T]]) -> T:
         now = time.monotonic()
@@ -34,7 +35,22 @@ class MemoryTtlCache:
         if item and item[0] > now:
             return item[1]  # type: ignore[return-value]
 
-        value = await factory()
+        # Single-flight: pedidos iguais em paralelo esperam a mesma task. O
+        # shield faz o timeout de quem chamou (wait_for) cancelar so a espera,
+        # nao a busca: uma fonte que leva 9 s ainda grava no cache e responde
+        # rapido no pedido seguinte. Erro nao e cacheado.
+        task = self._pending.get(key)
+        if task is None:
+            task = asyncio.ensure_future(self._fill(key, factory))
+            self._pending[key] = task
+        return await asyncio.shield(task)
+
+    async def _fill(self, key: str, factory: Callable[[], Awaitable[T]]) -> T:
+        try:
+            value = await factory()
+        finally:
+            self._pending.pop(key, None)
+        now = time.monotonic()
         if len(self._items) >= MAX_CACHE_ITEMS:
             # Sem isso o dicionario so crescia: chave vencida nunca saia, e o
             # processo fica no ar por semanas.
@@ -126,9 +142,11 @@ class CatalogService:
                 )
                 return []
             except Exception:
-                # Uma fonte morta nao pode apagar o resultado das outras.
-                # Em busca de fonte unica o caller ainda recebe lista vazia e
-                # decide o status HTTP; em multi-fonte devolvemos o que sobrou.
+                # Em busca de fonte unica o erro sobe: a rota responde "fonte
+                # indisponivel" em vez de "nada encontrado". Em multi-fonte uma
+                # fonte morta nao pode apagar o resultado das outras.
+                if source_id:
+                    raise
                 logger.exception("Busca falhou em %s", adapter.info.id)
                 return []
 

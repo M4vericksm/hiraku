@@ -4,10 +4,37 @@
 	import { mangaStore, type Manga } from '$lib/stores/manga.svelte';
 	import { cn } from '$lib/utils';
 
-	// Estado local de organização e filtro
-	let selectedFolderId = $state<string | null>(null);
-	let searchQuery = $state('');
-	let sortBy = $state<'recent' | 'title' | 'progress'>('recent');
+	// Pasta, busca e ordenacao sobrevivem a abrir uma obra e voltar (a tela e
+	// desmontada na navegacao). Ficam na sessao, como a busca do catalogo.
+	const VIEW_KEY = 'hiraku:shelf-view';
+	type ShelfView = {
+		folder: string | null;
+		query: string;
+		sort: 'recent' | 'title' | 'progress';
+	};
+	function readView(): ShelfView {
+		try {
+			const raw = sessionStorage.getItem(VIEW_KEY);
+			if (raw) return { folder: null, query: '', sort: 'recent', ...JSON.parse(raw) };
+		} catch {
+			// sem sessionStorage (modo privado): comeca do zero
+		}
+		return { folder: null, query: '', sort: 'recent' };
+	}
+	const savedView = readView();
+
+	let selectedFolderId = $state<string | null>(savedView.folder);
+	let searchQuery = $state(savedView.query);
+	let sortBy = $state<'recent' | 'title' | 'progress'>(savedView.sort);
+
+	$effect(() => {
+		const view: ShelfView = { folder: selectedFolderId, query: searchQuery, sort: sortBy };
+		try {
+			sessionStorage.setItem(VIEW_KEY, JSON.stringify(view));
+		} catch {
+			// cota cheia: so perde a memoria da tela
+		}
+	});
 	let isFolderModalOpen = $state(false);
 	let newFolderName = $state('');
 
@@ -55,10 +82,13 @@
 		return list;
 	});
 
-	// Mangás em leitura ativa para a seção "Continuar Lendo"
+	// Mangás em leitura ativa para a seção "Continuar Lendo", do lido mais
+	// recentemente para o mais antigo (antes saia na ordem em que foram adicionados).
 	const continuingMangas = $derived.by(() => {
+		const readAt = (m: Manga) => (m.lastReadAt ? new Date(m.lastReadAt).getTime() : 0);
 		return allMangas
 			.filter((m: Manga) => (m.progress > 0 && m.progress < 100) || m.lastChapterId)
+			.sort((a, b) => readAt(b) - readAt(a))
 			.slice(0, 4);
 	});
 

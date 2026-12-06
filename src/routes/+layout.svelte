@@ -3,6 +3,7 @@
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { base, resolve } from '$app/paths';
+	import { version } from '$app/environment';
 	import { cn } from '$lib/utils';
 	import { preferences } from '$lib/stores/preferences.svelte';
 	import { mangaStore } from '$lib/stores/manga.svelte';
@@ -48,7 +49,9 @@
 		});
 
 		if ('serviceWorker' in navigator) {
-			const swUrl = `${base}/sw.js`;
+			// A versao do build vai na URL: cada deploy instala um SW novo, com
+			// cache proprio, e o antigo (com chunks que nao existem mais) e apagado.
+			const swUrl = `${base}/sw.js?v=${encodeURIComponent(version)}`;
 			void navigator.serviceWorker.register(swUrl);
 		}
 
