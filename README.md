@@ -52,7 +52,6 @@ As fontes são adapters isolados, um módulo por fonte, atrás do contrato
 | MangaLivre.blog                                                | API do WordPress + HTML     |
 | Monte Tai                                                      | Scraping HTML (tema Madara) |
 | Arthur Scan                                                    | Scraping HTML (tema Madara) |
-| Euphoria Scan                                                  | Scraping HTML (tema Madara) |
 | Fleur Blanche                                                  | Scraping HTML (tema Madara) |
 | Inka PK                                                        | Scraping HTML (tema Madara) |
 | Pink Rosa, Apenas Uma Fã, Ler 999, Hanmokku, Traduções do Lipe | Feed JSON do Blogger        |

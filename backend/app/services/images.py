@@ -19,7 +19,6 @@ ALLOWED_HOSTS = {
     "mangalivre.blog",
     "www.mangalivre.blog",
     "montetaiscanlator.xyz",
-    "euphoriascan.com",
     "arthurscan.xyz",
     "squadxfbs.com",
     "inkapk.net",
@@ -41,7 +40,6 @@ ALLOWED_HOST_SUFFIXES = (
     # Os sites Madara servem parte das paginas por uma CDN em subdominio
     # (ex.: cdn.montetaiscanlator.xyz), entao o sufixo tem que entrar junto.
     ".montetaiscanlator.xyz",
-    ".euphoriascan.com",
     ".arthurscan.xyz",
     ".squadxfbs.com",
     ".inkapk.net",
@@ -54,7 +52,6 @@ REFERERS = {
     "xn--c5wx58dnej.online": "https://mangalivre.blog/",
     "dropescan.com": "https://beta.dropescan.com/",
     "montetaiscanlator.xyz": "https://montetaiscanlator.xyz/",
-    "euphoriascan.com": "https://euphoriascan.com/",
     "arthurscan.xyz": "https://arthurscan.xyz/",
     "squadxfbs.com": "https://squadxfbs.com/",
     "inkapk.net": "https://inkapk.net/",

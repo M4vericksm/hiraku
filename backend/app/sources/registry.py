@@ -44,12 +44,13 @@ class SourceRegistry:
 # - ninjacomics.xyz e hanamiheaven.org ficaram atras do anti-bot da Hostinger,
 #   que devolve 403 para requisicoes de servidor. Nao contornamos protecao
 #   anti-bot: se o site bloqueia, a fonte sai.
+# - euphoriascan.com entrou atras do mesmo anti-bot da Hostinger em 12/2026
+#   (403 com "Checking your browser"), detectado pela rotina de saude.
 # toonlivre.com saiu do ar (o dominio nao resolve mais em DNS). Ficava so
 # gastando o timeout de cada busca para sempre devolver lista vazia.
 PTBR_MADARA_SOURCES = (
     # id, nome, base_url, manga_paths (opcional; default ("manga",))
     ("montetai", "Monte Tai", "https://montetaiscanlator.xyz"),
-    ("euphoriascan", "Euphoria Scan", "https://euphoriascan.com"),
     ("arthurscan", "Arthur Scan", "https://arthurscan.xyz"),
     # Fleur Blanche voltou em dominio novo (o antigo, fbsquadx.com, caiu).
     ("fleurblanche", "Fleur Blanche", "https://squadxfbs.com"),
