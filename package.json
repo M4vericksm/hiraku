@@ -21,6 +21,7 @@
 		"coverage": "vitest run --coverage"
 	},
 	"devDependencies": {
+		"@capacitor/cli": "^8.6.3",
 		"@eslint/compat": "^2.0.3",
 		"@eslint/js": "^10.0.1",
 		"@sveltejs/adapter-auto": "^7.0.0",
@@ -51,7 +52,6 @@
 	"dependencies": {
 		"@capacitor/android": "^8.6.2",
 		"@capacitor/app": "^8.1.1",
-		"@capacitor/cli": "^8.6.2",
 		"@capacitor/core": "^8.6.2",
 		"clsx": "^2.1.1",
 		"lucide-svelte": "^1.0.1",
