@@ -6,3 +6,10 @@ venv/
 
 # Banco local de desenvolvimento (SQLite)
 *.db
+
+# Rotina de saude/reparo (ops/)
+ops/.env
+ops/.venv/
+ops/data/
+ops/state.json
+ops/reports/

@@ -1,0 +1,3 @@
+# Dependencias do reparo, que roda no host da VM (fora do container da API).
+-r ../requirements.txt
+anthropic>=2.17,<3
