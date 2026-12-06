@@ -67,6 +67,6 @@ journalctl -u hiraku-health.service -n 100
 cat ~/hiraku/backend/ops/data/health.json
 ```
 
-O `GH_TOKEN` deve ser um token *fine-grained* com acesso **só** ao repositório
+O `GH_TOKEN` deve ser um token _fine-grained_ com acesso **só** ao repositório
 `hiraku`: Contents, Pull requests e Issues com leitura e escrita. Para rodar só
 a saúde, sem reparo, use `HIRAKU_REPAIR=0` no `ops/.env`.
