@@ -21,7 +21,7 @@
 		"coverage": "vitest run --coverage"
 	},
 	"devDependencies": {
-		"@capacitor/cli": "^8.6.3",
+		"@capacitor/cli": "^8.7.1",
 		"@eslint/compat": "^2.0.3",
 		"@eslint/js": "^10.0.1",
 		"@sveltejs/adapter-auto": "^7.0.0",
