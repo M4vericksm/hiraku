@@ -21,9 +21,14 @@ ALLOWED_HOSTS = {
     "montetaiscanlator.xyz",
     "arthurscan.xyz",
     "squadxfbs.com",
+    # Dominio antigo da Inka PK: fica pelas capas ja salvas na estante.
     "inkapk.net",
+    "inka.noveltraduz.com",
     # CDN de capas e paginas do mangalivre.blog (dominio IDN em punycode).
     "livre.xn--c5wx58dnej.online",
+    # Bucket R2 onde o mangalivre.blog guarda as paginas dos capitulos mais
+    # novos. So este host exato: em `.r2.dev` qualquer um publica um bucket.
+    "pub-fd34549394dd487c833b561317c11eed.r2.dev",
     # Capas e paginas da Drope Scan (sem CORS, passam pelo proxy).
     "bucket-1.dropescan.com",
     # Imagens das scans no Blogger. Passam pelo proxy porque o CORS do Google
@@ -55,6 +60,7 @@ REFERERS = {
     "arthurscan.xyz": "https://arthurscan.xyz/",
     "squadxfbs.com": "https://squadxfbs.com/",
     "inkapk.net": "https://inkapk.net/",
+    "inka.noveltraduz.com": "https://inka.noveltraduz.com/",
 }
 
 BROWSER_USER_AGENT = (

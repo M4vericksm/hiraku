@@ -5,6 +5,7 @@ from app.sources.madara import MadaraSource
 from app.sources.mangaflix import MangaFlixSource
 from app.sources.mangalivre import MangaLivreSource
 from app.sources.mangalivreblog import MangaLivreBlogSource
+from app.sources.montetai import MonteTaiSource
 
 
 class UnknownSourceError(ValueError):
@@ -50,11 +51,14 @@ class SourceRegistry:
 # gastando o timeout de cada busca para sempre devolver lista vazia.
 PTBR_MADARA_SOURCES = (
     # id, nome, base_url, manga_paths (opcional; default ("manga",))
-    ("montetai", "Monte Tai", "https://montetaiscanlator.xyz"),
+    # montetai saiu daqui em 12/2026: trocou o Madara por um tema proprio e tem
+    # adapter dedicado (`MonteTaiSource`), registrado abaixo.
     ("arthurscan", "Arthur Scan", "https://arthurscan.xyz"),
     # Fleur Blanche voltou em dominio novo (o antigo, fbsquadx.com, caiu).
     ("fleurblanche", "Fleur Blanche", "https://squadxfbs.com"),
-    ("inkapk", "Inka PK", "https://inkapk.net", ("obras",)),
+    # O inkapk.net ainda responde, mas os links de capitulo e as imagens ja
+    # apontam para o dominio novo (o canonical das paginas tambem).
+    ("inkapk", "Inka PK", "https://inka.noveltraduz.com", ("obras",)),
     # mangalivre.blog nao entra aqui: roda WordPress com tema proprio, nao
     # Madara. Tem adapter dedicado (`MangaLivreBlogSource`), registrado abaixo.
     # mangalivre.org ficou de fora, e nao por catalogo: ele lista ~12k obras
@@ -81,6 +85,7 @@ def default_registry() -> SourceRegistry:
     registry.register(MangaLivreBlogSource())
     registry.register(MangaFlixSource())
     registry.register(DropeScanSource())
+    registry.register(MonteTaiSource())
     for site in BLOGGER_SITES:
         registry.register(BloggerSource(site))
     for source_def in PTBR_MADARA_SOURCES:

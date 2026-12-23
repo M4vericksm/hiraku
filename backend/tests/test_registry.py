@@ -62,7 +62,7 @@ def test_mangalivre_net_is_not_registered() -> None:
 
 def test_source_without_4th_field_keeps_default_manga_path() -> None:
     # Quem nao declara `manga_paths` serve as obras sob /manga/ mesmo.
-    assert default_registry().get("montetai")._manga_paths == ("manga",)
+    assert default_registry().get("arthurscan")._manga_paths == ("manga",)
 
 
 def test_4th_field_overrides_manga_path() -> None:

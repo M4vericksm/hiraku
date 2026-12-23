@@ -275,11 +275,13 @@ class MadaraSource:
             clean_title = _strip_tags(raw_title)
             seen.add(chapter_slug)
 
-            label = _chapter_label(chapter_slug)
+            # A barra do volume nao pode ir no id (a rota da API recusa).
+            chapter_id = chapter_slug.replace("/", ID_SEPARATOR)
+            label = _chapter_label(chapter_slug.rsplit("/", 1)[-1])
             chapters.append(
                 Chapter(
                     source=self.info.id,
-                    source_id=f"{manga_source_id}{ID_SEPARATOR}{chapter_slug}",
+                    source_id=f"{manga_source_id}{ID_SEPARATOR}{chapter_id}",
                     manga_source_id=manga_source_id,
                     title=clean_title or label,
                     chapter=label,
@@ -289,6 +291,10 @@ class MadaraSource:
                 )
             )
 
+        if any("/" in slug for slug in seen):
+            # Com temporadas o numero se repete ("Side Story 3" e "Capitulo 3"),
+            # entao vale a ordem do site, que lista do mais novo ao mais antigo.
+            return chapters[::-1]
         return sorted(chapters, key=lambda item: item.sort_key)
 
     def _parse_chapter_links(self, text: str, manga_source_id: str) -> list[tuple[str, str]]:
@@ -302,11 +308,13 @@ class MadaraSource:
         # O href pode vir absoluto ou relativo dependendo do site.
         pattern = (
             rf'<a\s+href="(?:{re.escape(self._base_url)})?/(?:{paths})/{slug}/'
-            rf'([^/"?#]+)/?"[^>]*>\s*(.*?)\s*</a>'
+            # O segmento extra e o volume/temporada, quando a obra e dividida:
+            # /manga/obra/2a-temporada/capitulo-30/
+            rf'((?:[^/"?#]+/)?[^/"?#]+)/?"[^>]*>\s*(.*?)\s*</a>'
         )
         found: list[tuple[str, str]] = []
         for chapter_slug, raw_title in re.findall(pattern, text, re.DOTALL):
-            if chapter_slug.lower() in _NOT_A_CHAPTER:
+            if not _NOT_A_CHAPTER.isdisjoint(chapter_slug.lower().split("/")):
                 continue
             if _strip_tags(raw_title).lower() in _SKIP_CHAPTER_TITLES:
                 continue
@@ -353,7 +361,8 @@ class MadaraSource:
             )
 
         response = await get_client().get(
-            f"{self._manga_url(manga_id)}{chapter_id}/", headers=BROWSER_HEADERS
+            f"{self._manga_url(manga_id)}{chapter_id.replace(ID_SEPARATOR, '/')}/",
+            headers=BROWSER_HEADERS,
         )
         response.raise_for_status()
 
