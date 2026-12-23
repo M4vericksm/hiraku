@@ -15,6 +15,8 @@ com regex e adicionar uma dependencia so para isso nao se paga.
 import html
 import re
 
+import httpx
+
 from app.core.http import get_client
 from app.domain.schemas import Chapter, ChapterPages, MangaSearchResult, SourceInfo
 from app.sources.genres import normalize_genres
@@ -130,7 +132,15 @@ class MadaraSource:
             if len(results) >= limit:
                 break
 
-            found = await self._search_page(query, page)
+            try:
+                found = await self._search_page(query, page)
+            except httpx.HTTPError:
+                # Na primeira pagina e a fonte fora do ar e o erro sobe. Da
+                # segunda em diante (404 no fim da lista, 429, timeout) o que
+                # ja veio vale mais que descartar a fonte inteira.
+                if page == 1:
+                    raise
+                break
             if not found:
                 # Sem resultados nessa pagina, as seguintes tambem estao vazias.
                 break
@@ -166,8 +176,6 @@ class MadaraSource:
             params={"s": query, "post_type": "wp-manga"},
             headers=BROWSER_HEADERS,
         )
-        if page > 1 and response.status_code == 404:
-            return []  # passou da ultima pagina da busca
         # 403/5xx sobem como erro: "fonte indisponivel" nao pode virar
         # "nenhum resultado" (nem ficar 5 min no cache como lista vazia).
         response.raise_for_status()

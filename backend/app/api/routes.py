@@ -1,15 +1,16 @@
 import asyncio
 import logging
 import re
+from urllib.parse import urlparse
 
 import httpx
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 
 from app.core.http import get_image_client
 from app.domain.schemas import Chapter, ChapterPages, GenreInfo, MangaSearchResult, SourceInfo
 from app.services.catalog import CatalogService, get_catalog_service
-from app.services.images import ImageProxyError, fetch_image
+from app.services.images import ImageProxyError, fetch_image, is_allowed
 from app.sources.genres import CANONICAL
 from app.sources.registry import UnknownSourceError
 
@@ -78,7 +79,9 @@ async def search_manga(
         return await service.search(q, source_id=source, limit=limit)
     except UnknownSourceError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
-    except httpx.HTTPError as exc:
+    except (httpx.HTTPError, TimeoutError, ValueError) as exc:
+        # ValueError: a fonte respondeu HTML (manutencao) numa rota JSON. Sem
+        # isso virava 500, que sai sem CORS e o app le como "sem conexao".
         raise _source_unavailable(exc) from exc
 
 
@@ -140,16 +143,32 @@ async def chapter_pages(
 MAX_PARALLEL_IMAGES = 12
 _image_slots = asyncio.Semaphore(MAX_PARALLEL_IMAGES)
 
+# Teto por site, menor que o geral: uma CDN lenta (30 s por imagem) enche so as
+# vagas dela, e a capa ou a pagina de outra fonte continua passando.
+MAX_PARALLEL_IMAGES_PER_SITE = 8
+_site_slots: dict[str, asyncio.Semaphore] = {}
+
+
+def _site_slot(url: str) -> asyncio.Semaphore:
+    # Conta por dominio, sem o subdominio, e so para quem esta na allowlist:
+    # assim o dicionario tem tamanho fixo, seja qual for a URL pedida.
+    host = (urlparse(url).hostname or "").lower() if is_allowed(url) else ""
+    site = ".".join(host.split(".")[-2:])
+    return _site_slots.setdefault(site, asyncio.Semaphore(MAX_PARALLEL_IMAGES_PER_SITE))
+
 
 @router.get("/image")
-async def image(url: str = Query(..., min_length=8)) -> Response:
+async def image(request: Request, url: str = Query(..., min_length=8)) -> Response:
     """Serve imagens das fontes que nao enviam CORS.
 
     Necessario para o download offline: o navegador bloqueia `fetch()` em
     imagens sem CORS, mesmo quando elas carregam normalmente numa tag <img>.
     """
     try:
-        async with _image_slots:
+        async with _site_slot(url), _image_slots:
+            if await request.is_disconnected():
+                # Trocou de capitulo enquanto esperava na fila: nao baixa a toa.
+                return Response(status_code=499)
             content, content_type = await fetch_image(url, get_image_client())
     except ImageProxyError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc

@@ -19,6 +19,10 @@ MIN_PER_SOURCE = 12
 MAX_PARALLEL_SOURCE_SEARCHES = 40
 MAX_CACHE_ITEMS = 5000
 SEARCH_SOURCE_TIMEOUT_SECONDS = 8
+# A busca segue em segundo plano depois do timeout acima, para gravar no cache.
+# Este e o teto dela: sem ele uma fonte pendurada (5 paginas de 20 s) ficava
+# segurando vaga do semaforo e as fontes boas passavam a responder vazio.
+SEARCH_BACKGROUND_TIMEOUT_SECONDS = 20
 
 logger = logging.getLogger(__name__)
 
@@ -71,7 +75,7 @@ async def _bounded(coro: Awaitable[T]) -> T:
     if _search_slots is None:
         _search_slots = asyncio.Semaphore(MAX_PARALLEL_SOURCE_SEARCHES)
     async with _search_slots:
-        return await coro
+        return await asyncio.wait_for(coro, SEARCH_BACKGROUND_TIMEOUT_SECONDS)
 
 
 def _proxied(url: str | None) -> str | None:
@@ -137,6 +141,8 @@ class CatalogService:
                 # Em multi-fonte uma fonte lenta nao segura a resposta das outras.
                 return await asyncio.wait_for(lookup, SEARCH_SOURCE_TIMEOUT_SECONDS)
             except TimeoutError:
+                if source_id:
+                    raise
                 logger.warning(
                     "Busca em %s passou de %ss", adapter.info.id, SEARCH_SOURCE_TIMEOUT_SECONDS
                 )

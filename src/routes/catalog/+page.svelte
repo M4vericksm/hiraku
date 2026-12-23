@@ -338,7 +338,10 @@
 		syncUrl(query);
 
 		if (!query) {
+			// A busca abortada acima nao e mais a atual, entao o `finally` dela
+			// nao mexe aqui: sem isto a tela ficava em "Buscando..." para sempre.
 			inFlight = null;
+			isSearching = false;
 			searchError = null;
 			results = featuredMangas;
 			return;

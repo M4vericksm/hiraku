@@ -23,7 +23,10 @@
 	}
 	const savedView = readView();
 
-	let selectedFolderId = $state<string | null>(savedView.folder);
+	// A colecao pode ter sido excluida na tela da obra: volta para "Todos".
+	let selectedFolderId = $state<string | null>(
+		savedView.folder && mangaStore.findFolder(savedView.folder) ? savedView.folder : null
+	);
 	let searchQuery = $state(savedView.query);
 	let sortBy = $state<'recent' | 'title' | 'progress'>(savedView.sort);
 

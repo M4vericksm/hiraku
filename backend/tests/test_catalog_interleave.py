@@ -229,3 +229,41 @@ def test_busca_de_fonte_unica_propaga_o_erro() -> None:
     with pytest.raises(httpx.HTTPStatusError):
         asyncio.run(service.search("x", source_id="bloqueada"))
     assert asyncio.run(service.search("x")) == []
+
+
+def test_fonte_pendurada_devolve_a_vaga_da_busca(monkeypatch) -> None:
+    """A busca que segue em segundo plano tem teto: sem ele, fontes penduradas
+    ocupavam todas as vagas e as boas passavam a responder vazio."""
+    import asyncio
+
+    import app.services.catalog as catalog_module
+    from app.domain.schemas import SourceInfo
+    from app.services.catalog import MemoryTtlCache
+    from app.sources.registry import SourceRegistry
+
+    class Pendurada:
+        info = SourceInfo(id="pendurada", name="pendurada")
+
+        async def search(self, query: str, limit: int = 10):
+            await asyncio.sleep(60)
+
+    class Boa:
+        info = SourceInfo(id="boa", name="boa")
+
+        async def search(self, query: str, limit: int = 10):
+            return [_result("boa", query, 0.9)]
+
+    registry = SourceRegistry()
+    registry.register(Pendurada())
+    registry.register(Boa())
+    monkeypatch.setattr(catalog_module, "SEARCH_SOURCE_TIMEOUT_SECONDS", 0.05)
+    monkeypatch.setattr(catalog_module, "SEARCH_BACKGROUND_TIMEOUT_SECONDS", 0.1)
+    monkeypatch.setattr(catalog_module, "_search_slots", asyncio.Semaphore(2))
+    service = CatalogService(registry, MemoryTtlCache(ttl_seconds=60))
+
+    async def scenario():
+        await asyncio.gather(*(service.search(f"q{i}") for i in range(2)))
+        await asyncio.sleep(0.15)
+        return await service.search("depois")
+
+    assert [r.source for r in asyncio.run(scenario())] == ["boa"]

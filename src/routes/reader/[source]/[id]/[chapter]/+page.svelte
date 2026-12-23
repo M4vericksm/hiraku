@@ -277,10 +277,11 @@
 		BackendApiService.getChapters(currentSource, mangaId)
 			.then(async (res) => {
 				if (!active) return;
+				// Lista vazia e fonte com problema (o capitulo aberto existe): cai no
+				// mesmo caminho do erro, senao a tela fica em "Carregando...".
+				if (!res?.length) throw new Error('Lista de capítulos vazia');
 				chapters = res;
-				if (res && res.length > 0) {
-					void offlineService.cacheChapterList(currentSource, mangaId, res);
-				}
+				void offlineService.cacheChapterList(currentSource, mangaId, res);
 			})
 			.catch(async (err) => {
 				if (!active) return;
