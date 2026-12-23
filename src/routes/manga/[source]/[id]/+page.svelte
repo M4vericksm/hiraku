@@ -483,7 +483,7 @@
 	 */
 	let cameFromCatalog = $state(false);
 	afterNavigate(({ from }) => {
-		cameFromCatalog = from?.url.pathname.endsWith('/catalog') ?? false;
+		cameFromCatalog = from?.url?.pathname.endsWith('/catalog') ?? false;
 	});
 
 	function backToCatalog(e: MouseEvent) {
