@@ -169,3 +169,16 @@ def test_blogger_images_go_through_the_proxy(url):
     # Parte das imagens do Blogger vem sem CORS; o download offline quebrava.
     assert is_allowed(url)
     assert needs_proxy(url)
+
+
+def test_bucket_do_mangalivre_blog_passa_mas_so_ele():
+    assert is_allowed("https://pub-fd34549394dd487c833b561317c11eed.r2.dev/manga/1/a.webp")
+    # Qualquer pessoa cria um bucket em r2.dev: o sufixo nao pode ser liberado.
+    assert not is_allowed("https://pub-0000000000000000000000000000dead.r2.dev/a.webp")
+    assert not is_allowed("https://r2.dev/a.webp")
+
+
+def test_inkapk_aceita_dominio_novo_e_capas_salvas_do_antigo():
+    assert is_allowed("https://inka.noveltraduz.com/wp-content/uploads/1.webp")
+    assert is_allowed("https://inkapk.net/wp-content/uploads/1.webp")
+    assert not is_allowed("https://outro.noveltraduz.com/a.webp")

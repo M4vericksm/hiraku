@@ -50,7 +50,7 @@ As fontes são adapters isolados, um módulo por fonte, atrás do contrato
 | Drope Scan                                                     | API pública                 |
 | MangaLivre                                                     | Scraping HTML               |
 | MangaLivre.blog                                                | API do WordPress + HTML     |
-| Monte Tai                                                      | Scraping HTML (tema Madara) |
+| Monte Tai                                                      | Scraping HTML               |
 | Arthur Scan                                                    | Scraping HTML (tema Madara) |
 | Fleur Blanche                                                  | Scraping HTML (tema Madara) |
 | Inka PK                                                        | Scraping HTML (tema Madara) |

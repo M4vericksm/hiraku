@@ -79,6 +79,39 @@ def test_slug_from_url_respeita_paths_alternativos() -> None:
     assert source._slug_from_url("https://exemplo.test/autor/fulano/") is None
 
 
+def test_capitulos_divididos_em_temporadas(monkeypatch):
+    # A Fleur Blanche poe a temporada no caminho; sem isso a obra vinha vazia.
+    lista = "".join(
+        f'<li class="wp-manga-chapter"><a href="https://exemplo.test/manga/obra/{slug}/">'
+        f" {title} </a></li>"
+        for slug, title in (
+            ("2a-temporada/side-story-1", "Side Story 1"),
+            ("2a-temporada/capitulo-2", "Capítulo 2"),
+            ("1a-temporada/capitulo-1", "Capítulo 1"),
+        )
+    )
+    imagem = '<img class="wp-manga-chapter-img" src="https://exemplo.test/1.webp">'
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/manga/obra/":
+            return httpx.Response(200, text=lista)
+        if request.url.path == "/manga/obra/2a-temporada/capitulo-2/":
+            return httpx.Response(200, text=imagem)
+        return httpx.Response(404)
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    monkeypatch.setattr(http_module, "_client", client)
+    chapters = asyncio.run(SOURCE.chapters("obra"))
+    assert [c.source_id for c in chapters] == [
+        "obra___1a-temporada___capitulo-1",
+        "obra___2a-temporada___capitulo-2",
+        "obra___2a-temporada___side-story-1",
+    ]
+    assert chapters[1].chapter == "2"
+    pages = asyncio.run(SOURCE.pages(chapters[1].source_id))
+    assert pages.page_urls == ["https://exemplo.test/1.webp"]
+
+
 GRID_SEARCH_HTML = """
 <div class="page-listing-item"><div class="page-item-detail manga  ">
   <div class="item-thumb c-image-hover">
