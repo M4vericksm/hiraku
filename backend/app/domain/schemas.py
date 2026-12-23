@@ -30,7 +30,19 @@ class MangaSearchResult(BaseModel):
     # expoe generos naquele endpoint — a busca do MangaLivre, por exemplo, so
     # devolve titulo e capa.
     genres: list[str] = Field(default_factory=list)
+    # Numero do capitulo mais novo, quando a listagem da fonte ja o traz.
+    latest_chapter: str | None = None
     score: float = Field(default=0, ge=0, le=1)
+
+
+class CatalogPage(BaseModel):
+    """Uma pagina do catalogo navegavel (sem busca)."""
+
+    items: list[MangaSearchResult]
+    page: int
+    has_more: bool
+    # Generos que da para filtrar; o frontend monta os botoes a partir daqui.
+    genres: list[GenreInfo] = Field(default_factory=list)
 
 
 class Chapter(BaseModel):

@@ -1,5 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
+	import { sourceName } from '$lib/catalog';
 	import { resolveImageUrl } from '$lib/services/api';
 	import type { Manga } from '$lib/stores/manga.svelte';
 	import { rememberPreview } from '$lib/stores/preview';
@@ -7,9 +8,15 @@
 
 	interface Props {
 		entry: Manga;
+		/**
+		 * No catalogo a obra pode nem estar na estante: o selo so aparece se
+		 * estiver, e a faixa mostra a fonte e o capitulo mais novo.
+		 */
+		catalog?: boolean;
+		inLibrary?: boolean;
 	}
 
-	let { entry }: Props = $props();
+	let { entry, catalog = false, inLibrary = true }: Props = $props();
 
 	// A biblioteca guarda a capa sem o host do backend; o host entra so aqui.
 	const coverUrl = $derived(resolveImageUrl(entry.coverUrl));
@@ -99,9 +106,11 @@
 		{/if}
 
 		<!-- Selo Hanko de Status no Topo Direito -->
-		<div class="absolute top-2 right-2 z-10">
-			<span class="hanko text-[0.5rem] shadow-lg">{readingStatusKanji}</span>
-		</div>
+		{#if inLibrary}
+			<div class="absolute top-2 right-2 z-10">
+				<span class="hanko text-[0.5rem] shadow-lg">{readingStatusKanji}</span>
+			</div>
+		{/if}
 
 		<!-- Faixa OBI (Obi-band) no rodapé da capa -->
 		<div class="obi absolute bottom-0 left-0 w-full p-2 text-[var(--text-primary)]">
@@ -114,8 +123,20 @@
 			<div
 				class="mt-1 flex items-center justify-between font-mono text-[0.5625rem] text-[var(--text-muted)]"
 			>
-				<span>{readingStatusLabel}</span>
-				{#if entry.lastChapterLabel}
+				<span class={cn('truncate', catalog && 'tracking-tight')}>
+					{#if !catalog}
+						{readingStatusLabel}
+					{:else if inLibrary}
+						{readingStatusLabel === 'Biblioteca' ? 'Na estante' : readingStatusLabel}
+					{:else}
+						{sourceName(entry.source)}
+					{/if}
+				</span>
+				{#if catalog && entry.latestChapter}
+					<span class="shrink-0 pl-2 font-bold text-[var(--accent)]"
+						>Cap. {entry.latestChapter}</span
+					>
+				{:else if entry.lastChapterLabel}
 					<span class="font-bold text-[var(--accent)]">{entry.lastChapterLabel}</span>
 				{:else if entry.lastReadPage > 0}
 					<span class="font-bold text-[var(--accent)]">PÁG. {entry.lastReadPage}</span>

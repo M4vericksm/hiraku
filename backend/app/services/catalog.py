@@ -5,9 +5,19 @@ from collections.abc import Awaitable, Callable
 from typing import TypeVar
 
 from app.core.config import settings
-from app.domain.schemas import Chapter, ChapterPages, MangaSearchResult, SourceInfo
+from app.domain.schemas import (
+    CatalogPage,
+    Chapter,
+    ChapterPages,
+    GenreInfo,
+    MangaSearchResult,
+    SourceInfo,
+)
 from app.services.images import needs_proxy, proxy_url
 from app.services.source_health import SourceHealth, source_health
+from app.sources.base import BrowsableSource, CatalogOrder, SourceAdapter, SourceNotFoundError
+from app.sources.content_filter import is_adult, is_blocked
+from app.sources.genres import label_for
 from app.sources.registry import SourceRegistry, default_registry
 
 T = TypeVar("T")
@@ -23,6 +33,11 @@ SEARCH_SOURCE_TIMEOUT_SECONDS = 8
 # Este e o teto dela: sem ele uma fonte pendurada (5 paginas de 20 s) ficava
 # segurando vaga do semaforo e as fontes boas passavam a responder vazio.
 SEARCH_BACKGROUND_TIMEOUT_SECONDS = 20
+# O catalogo e a primeira tela: melhor mostrar o que uma fonte deu do que
+# esperar a outra.
+BROWSE_SOURCE_TIMEOUT_SECONDS = 10
+# As listas mudam algumas vezes por dia; 15 min poupam as fontes sem parecer velho.
+BROWSE_TTL_SECONDS = 15 * 60
 
 logger = logging.getLogger(__name__)
 
@@ -95,6 +110,7 @@ class CatalogService:
         self.registry = registry
         self.cache = cache
         self.health = health
+        self.browse_cache = MemoryTtlCache(ttl_seconds=BROWSE_TTL_SECONDS)
 
     def sources(self) -> list[SourceInfo]:
         return [adapter.info for adapter in self.registry.all()]
@@ -157,8 +173,70 @@ class CatalogService:
                 return []
 
         batches = await asyncio.gather(*[_one(adapter) for adapter in adapters])
-        ranked = self._interleave(batches, limit)
+        allowed = [
+            [item for item in batch if not is_blocked(item.title, item.source_id, *item.alt_titles)]
+            for batch in batches
+        ]
+        ranked = self._interleave(allowed, limit)
         return [self._with_proxied_cover(result) for result in ranked]
+
+    def _browsable(self) -> list[SourceAdapter]:
+        return [a for a in self.registry.all() if isinstance(a, BrowsableSource)]
+
+    def browse_genres(self) -> list[str]:
+        genres: dict[str, None] = {}
+        for adapter in self._browsable():
+            genres.update(dict.fromkeys(adapter.browse_genres))
+        return list(genres)
+
+    async def browse(self, order: CatalogOrder, genre: str | None, page: int) -> CatalogPage:
+        """Pagina do catalogo sem busca, somando as fontes que sabem listar.
+
+        Uma fonte fora do ar nao derruba as outras; se todas falharem o erro
+        sobe, para a tela dizer "fonte indisponivel" e nao "catalogo vazio".
+        """
+        failing = self.health.failing() if self.health else frozenset()
+        candidates = [a for a in self._browsable() if not genre or genre in a.browse_genres]
+        adapters = [a for a in candidates if a.info.id not in failing] or candidates
+
+        async def _one(adapter) -> tuple[list[MangaSearchResult], bool]:
+            key = f"browse:{adapter.info.id}:{order}:{genre}:{page}"
+            return await asyncio.wait_for(
+                self.browse_cache.get_or_set(
+                    key, lambda: _bounded(adapter.browse(order, genre, page))
+                ),
+                BROWSE_SOURCE_TIMEOUT_SECONDS,
+            )
+
+        outcomes = await asyncio.gather(*[_one(a) for a in adapters], return_exceptions=True)
+        batches: list[list[MangaSearchResult]] = []
+        has_more = False
+        errors: list[BaseException] = []
+        for adapter, outcome in zip(adapters, outcomes):
+            if isinstance(outcome, BaseException):
+                logger.warning("Catalogo de %s falhou: %r", adapter.info.id, outcome)
+                errors.append(outcome)
+                continue
+            items, more = outcome
+            has_more = has_more or more
+            batches.append(
+                [i for i in items if not is_adult(i.title, i.source_id, *i.alt_titles, *i.genres)]
+            )
+        if errors and not batches:
+            raise errors[0]
+
+        total = sum(len(batch) for batch in batches)
+        return CatalogPage(
+            items=[self._with_proxied_cover(i) for i in self._interleave(batches, total)],
+            page=page,
+            has_more=has_more,
+            genres=[GenreInfo(slug=slug, label=label_for(slug)) for slug in self.browse_genres()],
+        )
+
+    @staticmethod
+    def _guard(*ids: str) -> None:
+        if is_blocked(*ids):
+            raise SourceNotFoundError("Nao encontrado")
 
     @staticmethod
     def _interleave(
@@ -200,9 +278,11 @@ class CatalogService:
         return picked
 
     async def detail(self, source_id: str, source_manga_id: str) -> MangaSearchResult:
+        self._guard(source_manga_id)
         adapter = self.registry.get(source_id)
         key = f"detail:{source_id}:{source_manga_id}"
         result = await self.cache.get_or_set(key, lambda: adapter.detail(source_manga_id))
+        self._guard(result.title, *result.alt_titles)
         return self._with_proxied_cover(result)
 
     @staticmethod
@@ -213,6 +293,7 @@ class CatalogService:
         return result.model_copy(update={"cover_url": proxied})
 
     async def chapters(self, source_id: str, source_manga_id: str, language: str) -> list[Chapter]:
+        self._guard(source_manga_id)
         adapter = self.registry.get(source_id)
         key = f"chapters:{source_id}:{source_manga_id}:{language}"
         return await self.cache.get_or_set(
@@ -222,6 +303,7 @@ class CatalogService:
     async def pages(
         self, source_id: str, source_chapter_id: str, data_saver: bool = False
     ) -> ChapterPages:
+        self._guard(source_chapter_id)
         adapter = self.registry.get(source_id)
         key = f"pages:{source_id}:{source_chapter_id}:{data_saver}"
         result = await self.cache.get_or_set(

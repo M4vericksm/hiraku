@@ -25,6 +25,8 @@ export interface Manga {
 	genres?: string[];
 	status?: string;
 	averageScore?: number;
+	/** Capitulo mais novo da fonte. So nas listas do catalogo; nao e salvo na estante. */
+	latestChapter?: string;
 	/**
 	 * Pastas as quais o manga pertence. Como no Mihon, a relacao e N:N — o mesmo
 	 * titulo pode estar em "Lendo" e "Favoritos" ao mesmo tempo. Guardamos os ids

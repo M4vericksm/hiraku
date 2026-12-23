@@ -4,7 +4,7 @@
 	import { resolve } from '$app/paths';
 	import { afterNavigate } from '$app/navigation';
 	import { mangaStore, type Manga } from '$lib/stores/manga.svelte';
-	import { recallPreview } from '$lib/stores/preview';
+	import { recallPreview, rememberPreview } from '$lib/stores/preview';
 	import { cn, sortChaptersAsc } from '$lib/utils';
 	import {
 		ApiError,
@@ -116,6 +116,11 @@
 
 				if (detailRes.status === 'fulfilled') {
 					detail = detailRes.value;
+					// Por link direto nao houve card: o leitor tambem precisa do titulo.
+					rememberPreview(currentSource, mangaId, {
+						title: detail.title,
+						coverUrl: resolveImageUrl(detail.cover_url)
+					});
 				} else {
 					console.warn('Falha ao buscar detalhes da obra', detailRes.reason);
 				}

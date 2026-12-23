@@ -81,11 +81,14 @@ PTBR_MADARA_SOURCES = (
 
 def default_registry() -> SourceRegistry:
     registry = SourceRegistry()
-    registry.register(MangaLivreSource())
+    # A ordem desempata a busca. O MangaLivre fica depois dos outros gerais: em
+    # 12/2026 muitas obras dele (Berserk, Bleach, Solo Leveling...) listam os
+    # capitulos, mas as imagens sumiram do servidor do site (404).
     registry.register(MangaLivreBlogSource())
     registry.register(MangaFlixSource())
     registry.register(DropeScanSource())
     registry.register(MonteTaiSource())
+    registry.register(MangaLivreSource())
     for site in BLOGGER_SITES:
         registry.register(BloggerSource(site))
     for source_def in PTBR_MADARA_SOURCES:
