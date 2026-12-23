@@ -4,6 +4,7 @@ O site trocou o tema Madara por um tema proprio (classes `mtv-*`), com as obras
 em `/obra/` no lugar de `/manga/`. Os slugs de obra e capitulo continuam os
 mesmos, entao o que ja estava salvo na estante segue abrindo.
 
+- novidades: GET /                                   (18 obras atualizadas)
 - busca:     GET /?s=...&post_type=wp-manga&mt_page=N   (18 obras por pagina)
 - obra:      GET /obra/{slug}/
 - capitulos: GET /obra/{slug}/?mt_chapter_page=N        (60 por pagina)
@@ -19,6 +20,7 @@ import httpx
 
 from app.core.http import get_client
 from app.domain.schemas import Chapter, ChapterPages, MangaSearchResult, SourceInfo
+from app.sources.base import CatalogOrder
 from app.sources.madara import (
     BROWSER_HEADERS,
     ID_SEPARATOR,
@@ -36,6 +38,7 @@ MAX_CHAPTER_PAGES = 30
 MAX_PARALLEL_CHAPTER_PAGES = 4
 
 _CARD_RE = re.compile(r'<article class="mtv-card[^"]*">(.*?)</article>', re.DOTALL)
+_UPDATE_RE = re.compile(r'<article class="mtv-update-card[^"]*">(.*?)</article>', re.DOTALL)
 _CARD_LINK_RE = re.compile(r'href="[^"]*/obra/([^/"?#]+)/?"')
 _CHAPTER_RE = re.compile(
     r'<a class="mtv-chapter[^"]*" href="[^"]*/obra/([^/"?#]+)/([^/"?#]+)/?"[^>]*>(.*?)</a>',
@@ -46,6 +49,9 @@ _PAGE_IMAGE_RE = re.compile(r'<figure class="mtv-page"[^>]*>\s*<img[^>]*?\ssrc="
 
 
 class MonteTaiSource:
+    # A home nao filtra por genero.
+    browse_genres: tuple[str, ...] = ()
+
     @property
     def info(self) -> SourceInfo:
         return SourceInfo(id="montetai", name="Monte Tai", risk="high")
@@ -68,6 +74,34 @@ class MonteTaiSource:
             if len(results) >= limit or page >= _page_count(text):
                 break
         return sorted(results.values(), key=lambda item: item.score, reverse=True)[:limit]
+
+    async def browse(
+        self, order: CatalogOrder, genre: str | None, page: int
+    ) -> tuple[list[MangaSearchResult], bool]:
+        """So a lista "Ultimas obras atualizadas" da home, que nao tem paginas."""
+        if order != "recentes" or genre or page > 1:
+            return [], False
+        text = await self._get("/")
+        items = []
+        for card in _UPDATE_RE.findall(text):
+            link = _CARD_LINK_RE.search(card)
+            title = _strip_tags(_first_match(card, (r"<h3[^>]*>\s*(.*?)\s*</h3>",)) or "")
+            if not link or not title:
+                continue
+            chapter = _strip_tags(
+                _first_match(card, (r'mtv-update-chapter-label">\s*(.*?)\s*</span>',)) or ""
+            )
+            number = re.search(r"\d+(?:[.,]\d+)?", chapter)
+            items.append(
+                MangaSearchResult(
+                    source=self.info.id,
+                    source_id=link.group(1),
+                    title=title,
+                    cover_url=_first_match(card, (r'<img[^>]*?\ssrc="(https?://[^"]+)"',)),
+                    latest_chapter=number.group(0).replace(",", ".") if number else None,
+                )
+            )
+        return items, False
 
     def _parse_cards(self, text: str, query: str) -> list[MangaSearchResult]:
         found = []

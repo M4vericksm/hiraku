@@ -8,9 +8,17 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import Response
 
 from app.core.http import get_image_client
-from app.domain.schemas import Chapter, ChapterPages, GenreInfo, MangaSearchResult, SourceInfo
+from app.domain.schemas import (
+    CatalogPage,
+    Chapter,
+    ChapterPages,
+    GenreInfo,
+    MangaSearchResult,
+    SourceInfo,
+)
 from app.services.catalog import CatalogService, get_catalog_service
 from app.services.images import ImageProxyError, fetch_image, is_allowed
+from app.sources.base import CatalogOrder
 from app.sources.genres import CANONICAL
 from app.sources.registry import UnknownSourceError
 
@@ -64,6 +72,21 @@ async def genres() -> list[GenreInfo]:
     filtro precisa existir antes da primeira busca.
     """
     return [GenreInfo(slug=slug, label=label) for slug, label in CANONICAL.items()]
+
+
+@router.get("/catalog", response_model=CatalogPage)
+async def catalog(
+    order: CatalogOrder = Query(default="recentes"),
+    genre: str | None = Query(default=None, max_length=40),
+    page: int = Query(default=1, ge=1, le=60),
+    service: CatalogService = Depends(get_catalog_service),
+) -> CatalogPage:
+    if genre and genre not in service.browse_genres():
+        raise HTTPException(status_code=422, detail="Genero sem listagem")
+    try:
+        return await service.browse(order, genre, page)
+    except (httpx.HTTPError, TimeoutError, ValueError) as exc:
+        raise _source_unavailable(exc) from exc
 
 
 @router.get("/manga/search", response_model=list[MangaSearchResult])

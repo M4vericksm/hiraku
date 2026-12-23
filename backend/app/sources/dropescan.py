@@ -55,6 +55,10 @@ class DropeScanSource:
         data = await self._get("/obras", params={"query": query, "limit": limit, "offset": 0})
         results = []
         for obra in data.get("data") or []:
+            if obra.get("ChaptersCount") == 0:
+                # Mais da metade do catalogo e so ficha cadastrada, sem capitulo:
+                # aparecia na busca e abria uma obra vazia.
+                continue
             result = self._map_obra(obra)
             if result is None:
                 continue

@@ -66,7 +66,17 @@ export interface MangaSearchResult {
 	 * por exemplo, so devolve titulo e capa.
 	 */
 	genres?: string[];
+	/** Numero do capitulo mais novo, quando a listagem ja o traz. */
+	latest_chapter?: string | null;
 	score: number;
+}
+
+/** Uma pagina do catalogo navegavel. */
+export interface CatalogPage {
+	items: MangaSearchResult[];
+	page: number;
+	has_more: boolean;
+	genres: GenreInfo[];
 }
 
 /** Slug de genero com o rotulo em portugues que a UI mostra. */
@@ -256,6 +266,20 @@ export class BackendApiService {
 	/** Catalogo de generos conhecidos, para o filtro do catalogo. */
 	static getGenres(signal?: AbortSignal): Promise<GenreInfo[]> {
 		return request<GenreInfo[]>('/genres', { signal });
+	}
+
+	/** Obras sem busca: por ordem ou por genero, uma pagina de cada vez. */
+	static getCatalog(
+		options: { order: string; genre?: string; page: number },
+		signal?: AbortSignal
+	): Promise<CatalogPage> {
+		return request<CatalogPage>('/catalog', {
+			params: {
+				page: String(options.page),
+				...(options.genre ? { genre: options.genre } : { order: options.order })
+			},
+			signal
+		});
 	}
 
 	/**

@@ -4,6 +4,7 @@
 	import { goto } from '$app/navigation';
 	import { mangaStore } from '$lib/stores/manga.svelte';
 	import { ApiError, BackendApiService, resolveImageUrl, type Chapter } from '$lib/services/api';
+	import { recallPreview } from '$lib/stores/preview';
 	import { offlineService } from '$lib/services/offline';
 	import {
 		pageDirection,
@@ -37,6 +38,8 @@
 	const chapterId = $derived(page.params.chapter ?? '');
 
 	const manga = $derived(mangaStore.find(id, source));
+	/** Fora da estante o titulo vem do card que abriu a obra; ao recarregar, nem isso. */
+	const title = $derived(manga?.title ?? recallPreview(source, id)?.title ?? '');
 
 	let pageUrls = $state<string[]>([]);
 	let isOfflineSource = $state(false);
@@ -105,6 +108,9 @@
 	// eslint-disable-next-line svelte/prefer-svelte-reactivity
 	const retriedPages = new Set<number>();
 	const failedPages = new SvelteSet<number>();
+	// Capitulo em que nada abriu costuma ser imagem apagada na fonte: tentar de
+	// novo nao resolve, outra fonte sim.
+	let anyPageLoaded = $state(false);
 
 	// Pagina de webtoon e uma tira muito alta. No modo paginado, caber na altura
 	// da tela a deixava uma faixa fina e ilegivel; essas ocupam a largura e
@@ -175,6 +181,7 @@
 		retriedPages.clear();
 		failedPages.clear();
 		tallPages.clear();
+		anyPageLoaded = false;
 	}
 
 	let loadToken = 0;
@@ -712,6 +719,33 @@
 	});
 </script>
 
+{#snippet failedPage(index: number)}
+	<button
+		type="button"
+		class="flex flex-1 flex-col items-center justify-center gap-2"
+		onclick={(event) => {
+			event.stopPropagation();
+			retryPage(index);
+		}}
+	>
+		<span>Página {index + 1} não carregou</span>
+		<span class="text-[var(--accent)]">Tocar para tentar de novo</span>
+	</button>
+	{#if !anyPageLoaded && !isOfflineSource && title && index === currentPage - 1}
+		<!-- A base vem do resolve(); a regra so nao reconhece o `?q=` concatenado. -->
+		<!-- eslint-disable svelte/no-navigation-without-resolve -->
+		<a
+			href={`${resolve('/catalog')}?q=${encodeURIComponent(title)}`}
+			onclick={(event) => event.stopPropagation()}
+			class="flex flex-col items-center gap-2 border-t border-white/10 px-4 py-6 text-center"
+		>
+			<span>As imagens podem ter sumido desta fonte.</span>
+			<span class="text-[var(--accent)]">Procurar em outra fonte</span>
+		</a>
+		<!-- eslint-enable svelte/no-navigation-without-resolve -->
+	{/if}
+{/snippet}
+
 <svelte:window onkeydown={handleKeyDown} onmousemove={handleMouseMove} />
 
 <div class="fixed inset-0 overflow-hidden bg-black font-sans select-none">
@@ -777,7 +811,7 @@
 						class="block truncate text-xs font-bold text-white transition-colors hover:text-[var(--accent)] sm:text-sm"
 						onclick={(e) => e.stopPropagation()}
 					>
-						{manga?.title ?? 'Leitor'}
+						{title || 'Leitor'}
 						{#if chapterLabel}
 							<span class="font-mono text-[var(--accent)]"> — {chapterLabel}</span>
 						{/if}
@@ -953,15 +987,12 @@
 					>
 						{#each pageUrls as url, i (i)}
 							{#if url && failedPages.has(i)}
-								<button
-									type="button"
+								<div
 									data-page={i + 1}
-									class="flex aspect-[2/3] w-full flex-col items-center justify-center gap-2 font-mono text-xs text-[var(--text-muted)]"
-									onclick={() => retryPage(i)}
+									class="flex aspect-[2/3] w-full flex-col font-mono text-xs text-[var(--text-muted)]"
 								>
-									<span>Página {i + 1} não carregou</span>
-									<span class="text-[var(--accent)]">Tocar para tentar de novo</span>
-								</button>
+									{@render failedPage(i)}
+								</div>
 							{:else if url}
 								<img
 									data-page={i + 1}
@@ -970,6 +1001,7 @@
 									class="h-auto w-full origin-top"
 									style="width: {zoomLevel * 100}%;"
 									loading={i < 3 ? 'eager' : 'lazy'}
+									onload={() => (anyPageLoaded = true)}
 									onerror={() => handlePageError(i)}
 								/>
 							{:else}
@@ -1030,17 +1062,11 @@
 						)}
 					>
 						{#if pageUrls[currentPage - 1] && failedPages.has(currentPage - 1)}
-							<button
-								type="button"
-								class="m-auto flex aspect-[2/3] max-h-full w-full max-w-md flex-col items-center justify-center gap-2 border border-white/10 font-mono text-xs text-white/40"
-								onclick={(event) => {
-									event.stopPropagation();
-									retryPage(currentPage - 1);
-								}}
+							<div
+								class="m-auto flex aspect-[2/3] max-h-full w-full max-w-md flex-col border border-white/10 font-mono text-xs text-white/40"
 							>
-								<span>Página {currentPage} não carregou</span>
-								<span class="text-[var(--accent)]">Tocar para tentar de novo</span>
-							</button>
+								{@render failedPage(currentPage - 1)}
+							</div>
 						{:else if pageUrls[currentPage - 1]}
 							<img
 								src={pageUrls[currentPage - 1]}
@@ -1049,8 +1075,10 @@
 								style="width: {zoomLevel * 100}%; max-height: {zoomLevel === 1 && !currentIsTall
 									? '100%'
 									: 'none'}; max-width: {currentIsTall && zoomLevel === 1 ? '760px' : 'none'};"
-								onload={(event) =>
-									notePageSize(currentPage - 1, event.currentTarget as HTMLImageElement)}
+								onload={(event) => {
+									anyPageLoaded = true;
+									notePageSize(currentPage - 1, event.currentTarget as HTMLImageElement);
+								}}
 								onerror={() => handlePageError(currentPage - 1)}
 							/>
 						{:else}
