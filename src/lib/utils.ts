@@ -16,3 +16,20 @@ export function formatBytes(bytes: number): string {
 
 	return `${value.toFixed(decimals).replace('.', ',')} ${units[exponent]}`;
 }
+
+/**
+ * Ordena capitulos pelo numero, do primeiro ao ultimo (a ordem que o leitor
+ * usa para anterior/proximo). A lista montada a partir dos downloads vem na
+ * ordem das chaves do IndexedDB, que e texto: "10" vinha antes de "2".
+ * Sem numero legivel, o capitulo vai para o fim, mantendo a ordem original.
+ */
+export function sortChaptersAsc<T extends { chapter?: string }>(chapters: T[]): T[] {
+	const num = (c: T) => {
+		const n = Number.parseFloat((c.chapter ?? '').replace(',', '.'));
+		return Number.isFinite(n) ? n : Number.POSITIVE_INFINITY;
+	};
+	return chapters
+		.map((c, i) => ({ c, i, n: num(c) }))
+		.sort((a, b) => a.n - b.n || a.i - b.i)
+		.map(({ c }) => c);
+}

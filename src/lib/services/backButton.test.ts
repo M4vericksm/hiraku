@@ -52,6 +52,21 @@ describe('botao voltar do Android', () => {
 		setPath('/');
 	});
 
+	it('goto com replaceState nao conta como tela empilhada', async () => {
+		const mod = await import('./backButton');
+		trackNavigation('enter');
+		trackNavigation('link'); // estante -> catalogo
+		mod.markReplaceNavigation();
+		trackNavigation('goto'); // busca "a" troca a URL
+		mod.markReplaceNavigation();
+		trackNavigation('goto'); // busca "b"
+		expect(mod.getNavigationDepth()).toBe(1);
+		trackNavigation('popstate'); // volta para a estante
+		expect(mod.getNavigationDepth()).toBe(0);
+		trackNavigation('goto'); // goto normal volta a empilhar
+		expect(mod.getNavigationDepth()).toBe(1);
+	});
+
 	it('volta no historico quando ha telas empilhadas', async () => {
 		await initBackButton();
 		trackNavigation('enter');

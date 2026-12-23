@@ -44,6 +44,7 @@ RETRY_AFTER = timedelta(days=7)
 STATE_FILE = BACKEND / "ops" / "state.json"
 REPORTS_DIR = BACKEND / "ops" / "reports"
 CHECK_IMAGE = os.getenv("HIRAKU_CHECK_IMAGE", "hiraku-check")
+CHECK_NETWORK = os.getenv("HIRAKU_CHECK_NETWORK", "hiraku-check-net")
 BASE_BRANCH = os.getenv("HIRAKU_BASE_BRANCH", "master")
 MAX_CAPTURE_CHARS = 25_000
 
@@ -175,20 +176,25 @@ def ask_claude(prompt: str) -> Proposal | None:
 
 def validate(worktree: Path, source_id: str) -> tuple[bool, str]:
     """Testes + saude da fonte num container sem segredos e com limites."""
-    cmd = (
-        "python -m pytest -q -p no:cacheprovider && "
-        f"python -m app.ops.health --only {source_id}"
-    )
-    result = sh(
+    base = [
         "docker", "run", "--rm", "--read-only", "--tmpfs", "/tmp",
         "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
         "--memory", "512m", "--cpus", "1", "--pids-limit", "256",
         "-e", "PYTHONDONTWRITEBYTECODE=1",
         "-v", f"{worktree / 'backend'}:/app:ro", "-w", "/app",
-        CHECK_IMAGE, "sh", "-c", cmd,
-        check=False,
-    )
-    return result.returncode == 0, (result.stdout + result.stderr)[-6000:]
+    ]
+    # Os testes rodam sem rede nenhuma. So a saude da fonte precisa sair para a
+    # internet, numa rede propria (CHECK_NETWORK); na VM, bloqueie nela o host,
+    # RFC1918 e 169.254.0.0/16 pela chain DOCKER-USER (ver ops/README.md).
+    tests = sh(*base, "--network", "none", CHECK_IMAGE,
+               "python", "-m", "pytest", "-q", "-p", "no:cacheprovider", check=False)
+    log = tests.stdout + tests.stderr
+    if tests.returncode != 0:
+        return False, log[-6000:]
+    health = sh(*base, "--network", CHECK_NETWORK, CHECK_IMAGE,
+                "python", "-m", "app.ops.health", "--only", source_id, check=False)
+    log += health.stdout + health.stderr
+    return health.returncode == 0, log[-6000:]
 
 
 def ensure_issue(item: dict, title: str, body: str, dry_run: bool) -> None:
@@ -231,7 +237,9 @@ def repair(item: dict, captures: list[dict], repo: Path, dry_run: bool) -> None:
         return
 
     allowed = {str(f).replace("\\", "/") for f in files}
-    edits = [f for f in proposal.files if f.path.replace("\\", "/") in allowed]
+    for f in proposal.files:
+        f.path = f.path.replace("\\", "/")
+    edits = [f for f in proposal.files if f.path in allowed]
     if len(edits) != len(proposal.files):
         rejected = [f.path for f in proposal.files if f not in edits]
         print(f"  correcao tocou arquivos fora da lista ({rejected}); descartada")
@@ -321,7 +329,11 @@ def main() -> int:
         sent += 1
         state[fp] = now.isoformat()
         save_state(state)
-        repair(item, captures, args.repo, args.dry_run)
+        try:
+            repair(item, captures, args.repo, args.dry_run)
+        except Exception as exc:  # uma fonte com problema nao derruba a rodada
+            print(f"  erro no reparo de {source}: {exc!r}")
+            write_report(source, item, None, f"Erro no reparo: {exc!r}")
     return 0
 
 

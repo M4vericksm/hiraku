@@ -74,6 +74,19 @@ export function setHomeNavigation(path: string, go: (path: string) => void): voi
 const PUSHING_TYPES = new Set(['link', 'goto', 'form', 'pushState']);
 
 /**
+ * `goto(..., { replaceState: true })` chega ao afterNavigate como `'goto'`,
+ * igual a um goto que empilha. Quem troca a entrada atual avisa antes, e a
+ * proxima navegacao nao conta. Sem isso cada busca no catalogo somava 1 a
+ * profundidade e, de volta a estante, o voltar chamava history.back() sem ter
+ * para onde ir: o botao parava de responder.
+ */
+let skipNextPush = false;
+
+export function markReplaceNavigation(): void {
+	skipNextPush = true;
+}
+
+/**
  * Contabiliza uma navegacao. Chamado pelo `afterNavigate` do layout raiz.
  * `type` vem do objeto de navegacao do SvelteKit.
  */
@@ -87,6 +100,10 @@ export function trackNavigation(type: string): void {
 	if (type === 'popstate') {
 		depth = Math.max(0, depth - 1);
 		return;
+	}
+	if (skipNextPush) {
+		skipNextPush = false;
+		if (type === 'goto') return;
 	}
 	if (PUSHING_TYPES.has(type)) depth += 1;
 }

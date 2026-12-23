@@ -150,8 +150,8 @@ class MangaFlixSource:
                     }
                     self._genres_loaded_at = time.monotonic()
                 except Exception:
-                    # Genero e enfeite: sem a lista, a obra abre sem eles.
-                    return []
+                    # Genero e enfeite: sem a lista, ficam so os nomes que ja vieram.
+                    return names
         return names + [self._genres[i] for i in genre_ids if i in self._genres]
 
     async def _get(self, path: str, params: dict | None = None) -> dict:

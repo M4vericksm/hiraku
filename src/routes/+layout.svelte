@@ -47,11 +47,6 @@
 			exitHintTimer = setTimeout(() => (exitHint = false), 2000);
 		});
 
-		if ('serviceWorker' in navigator) {
-			const swUrl = `${base}/sw.js`;
-			void navigator.serviceWorker.register(swUrl);
-		}
-
 		return () => {
 			clearTimeout(exitHintTimer);
 			void destroyBackButton();

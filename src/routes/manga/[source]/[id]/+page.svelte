@@ -5,10 +5,11 @@
 	import { afterNavigate } from '$app/navigation';
 	import { mangaStore, type Manga } from '$lib/stores/manga.svelte';
 	import { recallPreview } from '$lib/stores/preview';
-	import { cn } from '$lib/utils';
+	import { cn, sortChaptersAsc } from '$lib/utils';
 	import {
 		ApiError,
 		BackendApiService,
+		isAborted,
 		resolveImageUrl,
 		type Chapter,
 		type GenreInfo,
@@ -175,7 +176,7 @@
 				}));
 
 			if (relevant.length > 0) {
-				chapters = relevant;
+				chapters = sortChaptersAsc(relevant);
 				return;
 			}
 
@@ -466,7 +467,7 @@
 			}
 		} catch (err) {
 			// Sair da pagina aborta o download; nao e erro que valha alarme.
-			if (err instanceof DOMException && err.name === 'AbortError') return;
+			if (isAborted(err) || (err instanceof DOMException && err.name === 'AbortError')) return;
 			console.error('Falha ao baixar capítulo', err);
 			downloadError =
 				err instanceof StorageFullError || err instanceof ApiError

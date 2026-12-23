@@ -19,6 +19,10 @@ MIN_PER_SOURCE = 12
 MAX_PARALLEL_SOURCE_SEARCHES = 40
 MAX_CACHE_ITEMS = 5000
 SEARCH_SOURCE_TIMEOUT_SECONDS = 8
+# A busca segue em segundo plano depois do timeout acima, para gravar no cache.
+# Este e o teto dela: sem ele uma fonte pendurada (5 paginas de 20 s) ficava
+# segurando vaga do semaforo e as fontes boas passavam a responder vazio.
+SEARCH_BACKGROUND_TIMEOUT_SECONDS = 20
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +31,7 @@ class MemoryTtlCache:
     def __init__(self, ttl_seconds: int) -> None:
         self.ttl_seconds = ttl_seconds
         self._items: dict[str, tuple[float, object]] = {}
+        self._pending: dict[str, asyncio.Future] = {}
 
     async def get_or_set(self, key: str, factory: Callable[[], Awaitable[T]]) -> T:
         now = time.monotonic()
@@ -34,7 +39,22 @@ class MemoryTtlCache:
         if item and item[0] > now:
             return item[1]  # type: ignore[return-value]
 
-        value = await factory()
+        # Single-flight: pedidos iguais em paralelo esperam a mesma task. O
+        # shield faz o timeout de quem chamou (wait_for) cancelar so a espera,
+        # nao a busca: uma fonte que leva 9 s ainda grava no cache e responde
+        # rapido no pedido seguinte. Erro nao e cacheado.
+        task = self._pending.get(key)
+        if task is None:
+            task = asyncio.ensure_future(self._fill(key, factory))
+            self._pending[key] = task
+        return await asyncio.shield(task)
+
+    async def _fill(self, key: str, factory: Callable[[], Awaitable[T]]) -> T:
+        try:
+            value = await factory()
+        finally:
+            self._pending.pop(key, None)
+        now = time.monotonic()
         if len(self._items) >= MAX_CACHE_ITEMS:
             # Sem isso o dicionario so crescia: chave vencida nunca saia, e o
             # processo fica no ar por semanas.
@@ -55,7 +75,7 @@ async def _bounded(coro: Awaitable[T]) -> T:
     if _search_slots is None:
         _search_slots = asyncio.Semaphore(MAX_PARALLEL_SOURCE_SEARCHES)
     async with _search_slots:
-        return await coro
+        return await asyncio.wait_for(coro, SEARCH_BACKGROUND_TIMEOUT_SECONDS)
 
 
 def _proxied(url: str | None) -> str | None:
@@ -121,14 +141,18 @@ class CatalogService:
                 # Em multi-fonte uma fonte lenta nao segura a resposta das outras.
                 return await asyncio.wait_for(lookup, SEARCH_SOURCE_TIMEOUT_SECONDS)
             except TimeoutError:
+                if source_id:
+                    raise
                 logger.warning(
                     "Busca em %s passou de %ss", adapter.info.id, SEARCH_SOURCE_TIMEOUT_SECONDS
                 )
                 return []
             except Exception:
-                # Uma fonte morta nao pode apagar o resultado das outras.
-                # Em busca de fonte unica o caller ainda recebe lista vazia e
-                # decide o status HTTP; em multi-fonte devolvemos o que sobrou.
+                # Em busca de fonte unica o erro sobe: a rota responde "fonte
+                # indisponivel" em vez de "nada encontrado". Em multi-fonte uma
+                # fonte morta nao pode apagar o resultado das outras.
+                if source_id:
+                    raise
                 logger.exception("Busca falhou em %s", adapter.info.id)
                 return []
 

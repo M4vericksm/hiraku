@@ -21,7 +21,16 @@ DEFAULT_LIMITS = httpx.Limits(
     keepalive_expiry=30.0,
 )
 
+# Imagens tem pool proprio: um download offline de capitulo inteiro nao pode
+# ocupar as conexoes da busca/detalhe e fazer elas morrerem em PoolTimeout.
+IMAGE_LIMITS = httpx.Limits(
+    max_connections=24,
+    max_keepalive_connections=12,
+    keepalive_expiry=30.0,
+)
+
 _client: httpx.AsyncClient | None = None
+_image_client: httpx.AsyncClient | None = None
 
 
 def create_client() -> httpx.AsyncClient:
@@ -32,17 +41,37 @@ def create_client() -> httpx.AsyncClient:
     )
 
 
+def create_image_client() -> httpx.AsyncClient:
+    return httpx.AsyncClient(
+        timeout=IMAGE_TIMEOUT,
+        limits=IMAGE_LIMITS,
+        follow_redirects=False,
+    )
+
+
 async def startup() -> None:
-    global _client
+    global _client, _image_client
     if _client is None:
         _client = create_client()
+    if _image_client is None:
+        _image_client = create_image_client()
 
 
 async def shutdown() -> None:
-    global _client
+    global _client, _image_client
     if _client is not None:
         await _client.aclose()
         _client = None
+    if _image_client is not None:
+        await _image_client.aclose()
+        _image_client = None
+
+
+def get_image_client() -> httpx.AsyncClient:
+    global _image_client
+    if _image_client is None:
+        _image_client = create_image_client()
+    return _image_client
 
 
 def get_client() -> httpx.AsyncClient:

@@ -116,3 +116,30 @@ def test_search_understands_grid_and_manga_item_layouts(monkeypatch, markup, slu
     source = MadaraSource(source_id="x", name="X", base_url="https://example.com")
     found = asyncio.run(source._search_page("obra", 1))
     assert [(item[0], item[1]) for item in found] == [(slug, title)]
+
+
+@pytest.mark.parametrize("falha", [404, 429, 503, "timeout"])
+def test_falha_na_segunda_pagina_mantem_o_que_ja_veio(monkeypatch, falha):
+    pagina = "".join(
+        f'<div class="page-item-detail"><a href="https://exemplo.test/manga/obra-{i}/"'
+        f' title="Obra {i}"></a></div>'
+        for i in range(10)
+    )
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        if "/page/2/" not in request.url.path:
+            return httpx.Response(200, text=pagina)
+        if falha == "timeout":
+            raise httpx.ReadTimeout("lento", request=request)
+        return httpx.Response(falha)
+
+    client = httpx.AsyncClient(transport=httpx.MockTransport(handler))
+    monkeypatch.setattr(http_module, "_client", client)
+    assert len(asyncio.run(SOURCE.search("obra", limit=12))) == 10
+
+
+def test_falha_na_primeira_pagina_sobe_como_erro(monkeypatch):
+    client = httpx.AsyncClient(transport=httpx.MockTransport(lambda _: httpx.Response(403)))
+    monkeypatch.setattr(http_module, "_client", client)
+    with pytest.raises(httpx.HTTPStatusError):
+        asyncio.run(SOURCE.search("obra"))

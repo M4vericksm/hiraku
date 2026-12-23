@@ -106,3 +106,22 @@ def test_classifica_dns_ou_conexao_como_fora_do_ar():
 def test_html_diferente_e_quebra_consertavel():
     report = _report_with(200, "<html>layout novo</html>")
     assert classify(report, RuntimeError("busca vazia")) == "broken"
+
+
+def test_403_sem_pagina_de_desafio_tambem_e_bloqueio():
+    # Senao o "conserto" proposto seria mudar headers/UA para passar.
+    assert classify(_report_with(403, "Forbidden"), RuntimeError("x")) == "blocked"
+    assert classify(_report_with(429, ""), RuntimeError("x")) == "blocked"
+
+
+def test_503_sem_desafio_e_fora_do_ar_e_nao_bloqueio():
+    assert classify(_report_with(503, "Service Unavailable"), RuntimeError("x")) == "down"
+
+
+def test_only_com_fonte_inexistente_falha_em_vez_de_passar_vazio():
+    import pytest
+
+    from app.ops.health import run
+
+    with pytest.raises(SystemExit):
+        asyncio.run(run(["fonte-que-nao-existe"]))
