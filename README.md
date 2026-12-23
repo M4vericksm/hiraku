@@ -121,7 +121,7 @@ src/
 
 ## Como rodar
 
-**Pré-requisitos:** Node.js 20+ e Python 3.11+.
+**Pré-requisitos:** Node.js 22+ e Python 3.11+.
 
 ```bash
 npm install
